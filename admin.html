@@ -168,7 +168,7 @@ button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px
     <h3>插入立即下载按钮</h3>
     <div class="modal-field">
       <label>下载地址 (URL) *</label>
-      <input type="text" id="modalDlUrl" placeholder="https://...">
+      <input type="text" id="modalDlUrl" value="https://github.com/xauusd-room/lozeno-app/releases/download/v1.0/SMC_MT5.exe" placeholder="https://...">
     </div>
     <div class="modal-actions">
       <button type="button" class="btn-cancel" onclick="closeModals()">取消</button>
@@ -179,6 +179,7 @@ button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px
 
 <script>
 const PASSWORD_STORAGE_KEY = 'quant_admin_password';
+const DEFAULT_DL_URL = 'https://github.com/xauusd-room/lozeno-app/releases/download/v1.0/SMC_MT5.exe';
 let currentCoverData = '';
 let savedRange = null;
 let articlesCache = [];
@@ -449,7 +450,7 @@ function openImgModal() {
 
 function openDlModal() {
   saveSelection();
-  document.getElementById('modalDlUrl').value = '';
+  document.getElementById('modalDlUrl').value = DEFAULT_DL_URL;
   document.getElementById('dlModal').style.display = 'flex';
   document.getElementById('modalDlUrl').focus();
 }
