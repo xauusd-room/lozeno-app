@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EA下载专区 - 量化精灵</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background-color:#f6f7f9;color:#333;line-height:1.5}
+a{text-decoration:none;color:inherit}
+header{background:#fff;height:84px;border-bottom:1px solid #eef0f4;position:sticky;top:0;z-index:100}
+.nav-container{width:100%;max-width:none;height:100%;display:flex;align-items:center;justify-content:space-between;padding:0 36px}
+.nav-left{display:flex;align-items:center;gap:24px}
+.logo{display:flex;align-items:baseline;gap:14px}
+.logo-title{font-size:28px;font-weight:600;color:#222;letter-spacing:1px}
+.logo-subtitle{font-size:14px;color:#999}
+.nav-menu{display:flex;align-items:center;gap:48px;font-size:16px;color:#444}
+.nav-menu a{transition:color .2s;position:relative;font-weight:500}
+.nav-menu a:hover,.nav-menu a.active{color:#2563eb;font-weight:600}
+.main-wrapper{width:100%;max-width:none;margin:28px 0;padding:0 36px;display:grid;grid-template-columns:1fr 310px;gap:28px}
+.content-area{display:flex;flex-direction:column;gap:24px}
+.article-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;align-content:start}
+.card{background:#fff;border-radius:10px;overflow:hidden;border:1px solid #edf0f5;transition:transform .25s ease,box-shadow .25s ease;display:flex;flex-direction:column;cursor:pointer}
+.card:hover{transform:translateY(-4px);box-shadow:0 10px 24px rgba(0,0,0,.06)}
+.card-cover{position:relative;width:100%;padding-top:56.25%;background:#1e293b;overflow:hidden}
+.card-cover img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;transition:transform .3s ease}
+.card:hover .card-cover img{transform:scale(1.04)}
+.video-badge{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.72);color:#fff;font-size:11px;padding:3px 8px;border-radius:4px;backdrop-filter:blur(4px);z-index:2}
+.no-cover-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px;background:linear-gradient(135deg,#0f172a,#1e293b)}
+.card-body{padding:16px 18px 18px;flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.card-title{font-size:16px;font-weight:700;color:#111;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:14px;transition:color .2s}
+.card:hover .card-title{color:#2563eb}
+.card-date{font-size:13px;color:#888;font-weight:500}
+.empty-placeholder{grid-column:1/-1;background:#fff;border:1px dashed #d1d5db;border-radius:10px;min-height:540px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9ca3af;font-size:14px;gap:12px}
+.sidebar{display:flex;flex-direction:column;gap:20px}
+.widget{background:#fff;border-radius:10px;padding:18px;border:1px solid #edf0f5}
+.search-box{display:flex;align-items:center;border:1px solid #e5e7eb;border-radius:6px;padding:8px 12px;background:#f9fafb}
+.search-box input{border:none;background:transparent;outline:none;width:100%;font-size:13px;color:#333}
+.promo-card{border-radius:10px;overflow:hidden;height:136px;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#fff;text-align:center;padding:16px}
+.promo-blue{background:linear-gradient(135deg,#1d4ed8,#3b82f6)}
+.promo-dark{background:linear-gradient(135deg,#0f172a,#1e293b)}
+.promo-title{font-size:17px;font-weight:700;margin-bottom:6px}
+.promo-desc{font-size:11px;background:rgba(255,255,255,.2);padding:3px 10px;border-radius:20px}
+@media(max-width:1280px){.article-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:960px){.main-wrapper{grid-template-columns:1fr}.article-grid{grid-template-columns:repeat(2,1fr)}.nav-menu{display:none}}
+@media(max-width:540px){.article-grid{grid-template-columns:1fr}.nav-container,.main-wrapper{padding:0 16px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav-container">
+    <div class="nav-left">
+      <a href="index.html" class="logo">
+        <span class="logo-title">量化精灵</span>
+        <span class="logo-subtitle">免费MT4/MT5技术分享</span>
+      </a>
+    </div>
+    <nav class="nav-menu">
+      <a href="index.html">首页</a>
+      <a href="video.html">视频</a>
+      <a href="ea.html" class="active">EA下载</a>
+      <a href="plugin.html">插件下载</a>
+    </nav>
+  </div>
+</header>
+
+<div class="main-wrapper">
+  <div class="content-area">
+    <main class="article-grid" id="articleGrid"></main>
+  </div>
+
+  <aside class="sidebar">
+    <div class="widget">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="搜索EA量化策略..." oninput="handleSearch()">
+      </div>
+    </div>
+    <div class="widget" style="padding:12px">
+      <div class="promo-card promo-blue">
+        <div class="promo-title">加入高级VIP会员</div>
+        <div class="promo-desc">人工一对一远程协助 · 专属资源库</div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+let allArticles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+// 默认展示全部，也可以通过标题包含EA关键字筛选
+let filteredArticles = [...allArticles];
+
+function renderPage() {
+  const grid = document.getElementById('articleGrid');
+  if (!filteredArticles || filteredArticles.length === 0) {
+    grid.innerHTML = `<div class="empty-placeholder"><div>暂无EA下载资源</div></div>`;
+    return;
+  }
+  grid.innerHTML = filteredArticles.map(item => `
+    <article class="card" onclick="window.location.href='article.html?id=${item.id}'">
+      <div class="card-cover">
+        ${item.coverUrl ? `<img src="${item.coverUrl}" alt="${item.title}">` : `<div class="no-cover-fallback">暂无封面图</div>`}
+        ${item.videoUrl ? `<span class="video-badge">内含视频</span>` : ''}
+      </div>
+      <div class="card-body">
+        <h3 class="card-title">${item.title}</h3>
+        <div class="card-date">${item.date}</div>
+      </div>
+    </article>
+  `).join('');
+}
+
+function handleSearch() {
+  const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+  filteredArticles = allArticles.filter(a => a.title.toLowerCase().includes(kw));
+  renderPage();
+}
+
+renderPage();
+</script>
+</body>
+</html>

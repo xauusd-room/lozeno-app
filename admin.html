@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>量化精灵 - 后台发布与管理</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f9;padding:24px;color:#333}
+.page-layout{max-width:1000px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+
+/* 单栏工作区（已移除右侧预览） */
+.workspace{display:block}
+
+.form-box{background:#fff;padding:32px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.05)}
+h2{margin-bottom:20px;font-size:20px;color:#111;display:flex;justify-content:space-between;align-items:center}
+.edit-status-tip{font-size:12px;background:#fef3c7;color:#d97706;padding:3px 8px;border-radius:4px;font-weight:normal}
+.input-group{margin-bottom:18px}
+label{display:block;margin-bottom:6px;font-size:14px;font-weight:600}
+label span{font-weight:400;color:#888;font-size:12px;margin-left:6px}
+input[type="text"],input[type="url"]{width:100%;padding:10px 14px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;outline:none;transition:border-color .2s}
+input:focus{border-color:#2563eb}
+.cover-upload-row{display:flex;gap:10px;align-items:center}
+.file-btn{background:#f3f4f6;border:1px solid #d1d5db;padding:10px 14px;border-radius:6px;font-size:14px;cursor:pointer;white-space:nowrap}
+.file-btn:hover{background:#e5e7eb}
+.preview-thumb{margin-top:8px;width:100%;height:140px;border-radius:6px;background:#1e293b;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:13px;overflow:hidden;border:1px dashed #cbd5e1}
+.preview-thumb img{width:100%;height:100%;object-fit:cover;display:none}
+
+.editor-toolbar{display:flex;gap:8px;background:#f8fafc;padding:10px 12px;border:1px solid #d1d5db;border-bottom:none;border-radius:6px 6px 0 0;flex-wrap:wrap;align-items:center}
+.tool-btn{background:#fff;border:1px solid #cbd5e1;padding:6px 12px;border-radius:4px;font-size:13px;cursor:pointer;color:#334155;font-weight:500;display:inline-flex;align-items:center}
+.tool-btn:hover{border-color:#2563eb;color:#2563eb;background:#eff6ff}
+
+/* 正文字号已放大（17px）并默认两端对齐 */
+.rich-editor{min-height:360px;max-height:560px;overflow-y:auto;padding:20px;border:1px solid #d1d5db;border-radius:0 0 6px 6px;font-size:17px;color:#334155;line-height:1.85;outline:none;background:#fff;text-align:justify;text-justify:inter-ideograph}
+.rich-editor:focus{border-color:#2563eb}
+.rich-editor:empty:before{content:attr(placeholder);color:#9ca3af;pointer-events:none}
+.rich-editor p{font-size:17px;line-height:1.85;margin-bottom:14px;text-align:justify;text-justify:inter-ideograph}
+.rich-editor h3{font-size:21px;color:#0f172a;margin:22px 0 10px;font-weight:600;text-align:left}
+.rich-editor img{max-width:100%;border-radius:6px;margin:12px auto;display:block}
+
+.btn-row{display:flex;gap:12px;margin-top:18px}
+button.submit-btn{background:#2563eb;color:#fff;border:none;padding:14px 20px;border-radius:6px;cursor:pointer;font-size:15px;flex:1;font-weight:600}
+button.submit-btn:hover{background:#1d4ed8}
+button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px 20px;border-radius:6px;cursor:pointer;font-size:15px;font-weight:600;display:none}
+
+.manage-box{background:#fff;padding:32px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.05)}
+.manage-box h3{font-size:18px;margin-bottom:16px;color:#111}
+.article-list-table{width:100%;border-collapse:collapse}
+.article-list-table th,.article-list-table td{padding:14px;text-align:left;border-bottom:1px solid #f1f5f9;font-size:14px}
+.article-list-table th{color:#64748b;font-weight:600;background:#f8fafc}
+.article-actions{display:flex;gap:8px}
+.action-btn{padding:5px 12px;border-radius:4px;font-size:13px;cursor:pointer;border:none;font-weight:500}
+.btn-edit{background:#eff6ff;color:#2563eb}
+.btn-del{background:#fef2f2;color:#ef4444}
+.empty-tip{color:#94a3b8;text-align:center;padding:24px;font-size:14px}
+
+.modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;align-items:center;justify-content:center;z-index:999}
+.modal-card{background:#fff;width:420px;padding:24px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.modal-card h3{font-size:17px;margin-bottom:14px;color:#111}
+.modal-field{margin-bottom:12px}
+.modal-field label{font-size:13px;margin-bottom:4px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.btn-cancel{background:#f1f5f9;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13px;color:#475569}
+.btn-confirm{background:#2563eb;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-size:13px;color:#fff;font-weight:500}
+</style>
+</head>
+<body>
+
+<div class="page-layout">
+  <div class="workspace">
+    <!-- 编辑表单区（已扩宽并单栏展示） -->
+    <div class="form-box">
+      <h2>
+        <span id="formTitleText">发布新文章</span>
+        <span id="editStatusTip" class="edit-status-tip" style="display:none">正在修改</span>
+      </h2>
+
+      <input type="hidden" id="editingId" value="">
+
+      <div class="input-group">
+        <label>文章标题 *</label>
+        <input type="text" id="title" placeholder="请输入文章标题...">
+      </div>
+
+      <div class="input-group">
+        <label>首页封面图片 *<span>（建议 16:9 比例，支持自动压缩大图）</span></label>
+        <div class="cover-upload-row">
+          <input type="text" id="coverUrl" placeholder="输入图片链接 https://..." oninput="updateCoverPreview(this.value)">
+          <label class="file-btn">
+            本地选图
+            <input type="file" accept="image/*" style="display:none" onchange="handleLocalCover(this)">
+          </label>
+        </div>
+        <div class="preview-thumb">
+          <span id="previewText">封面缩略图</span>
+          <img id="previewImg" alt="封面预览">
+        </div>
+      </div>
+
+      <div class="input-group">
+        <label>顶部视频链接<span>（选填）</span></label>
+        <input type="text" id="videoUrl" placeholder="B站、YouTube 或 MP4直链">
+      </div>
+
+      <div class="input-group">
+        <label>正文内容排版<span>（字号已放大至 17px，默认两端对齐，支持粘贴自动格式化）</span></label>
+        <div class="editor-toolbar">
+          <button type="button" class="tool-btn" onclick="formatText('p')">正文段落</button>
+          <button type="button" class="tool-btn" onclick="formatText('h3')">小节标题</button>
+          <button type="button" class="tool-btn" onclick="openImgModal()">+ 插入图片</button>
+          <label class="tool-btn" style="margin:0">
+            + 本地图片
+            <input type="file" accept="image/*" style="display:none" onchange="insertLocalImage(this)">
+          </label>
+          <button type="button" class="tool-btn" onclick="openDlModal()">+ 立即下载按钮</button>
+        </div>
+        <div id="editor" class="rich-editor" contenteditable="true" placeholder="在此输入文章内容..." onpaste="handlePaste(event)"></div>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="cancel-edit-btn" id="cancelEditBtn" onclick="cancelEdit()">取消修改</button>
+        <button type="button" class="submit-btn" id="submitBtn" onclick="saveArticle()">立即发布文章</button>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;margin-top:16px;font-size:14px">
+        <a href="index.html" style="color:#2563eb;text-decoration:none">← 返回博客首页</a>
+        <a href="javascript:void(0)" onclick="clearAll()" style="color:#ef4444;text-decoration:none">清空所有文章</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 已发布文章管理表格 -->
+  <div class="manage-box">
+    <h3>已发布的文章管理</h3>
+    <div id="articleManageList"></div>
+  </div>
+</div>
+
+<!-- 弹窗：插入网络图片 -->
+<div class="modal-mask" id="imgModal">
+  <div class="modal-card">
+    <h3>插入网络图片</h3>
+    <div class="modal-field">
+      <label>图片网址 (URL)</label>
+      <input type="text" id="modalImgUrl" placeholder="https://...">
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" onclick="closeModals()">取消</button>
+      <button type="button" class="btn-confirm" onclick="confirmInsertImg()">确认插入</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：插入立即下载按钮 -->
+<div class="modal-mask" id="dlModal">
+  <div class="modal-card">
+    <h3>插入立即下载按钮</h3>
+    <div class="modal-field">
+      <label>下载地址 (URL) *</label>
+      <input type="text" id="modalDlUrl" placeholder="https://...">
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn-cancel" onclick="closeModals()">取消</button>
+      <button type="button" class="btn-confirm" onclick="confirmInsertDl()">确认插入</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentCoverData = '';
+let savedRange = null;
+
+function saveSelection() {
+  const sel = window.getSelection();
+  if (sel.rangeCount > 0) {
+    const range = sel.getRangeAt(0);
+    const editor = document.getElementById('editor');
+    if (editor.contains(range.commonAncestorContainer)) {
+      savedRange = range.cloneRange();
+    }
+  }
+}
+
+const editorEl = document.getElementById('editor');
+editorEl.addEventListener('keyup', () => { saveSelection(); });
+editorEl.addEventListener('mouseup', () => { saveSelection(); });
+
+// 复制粘贴过滤：自动剥离所有外部杂乱样式，转化为 17px 两端对齐默认正文
+function handlePaste(e) {
+  e.preventDefault();
+  const text = (e.originalEvent || e).clipboardData.getData('text/plain');
+  const lines = text.split(/\r\n|\r|\n/);
+  const fragment = document.createDocumentFragment();
+  
+  lines.forEach(line => {
+    const p = document.createElement('p');
+    p.style.textAlign = 'justify';
+    p.style.textJustify = 'inter-ideograph';
+    p.style.fontSize = '17px';
+    p.style.lineHeight = '1.85';
+    p.style.color = '#334155';
+    p.style.marginBottom = '14px';
+    p.textContent = line === '' ? '\u00A0' : line;
+    fragment.appendChild(p);
+  });
+
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+  sel.deleteFromDocument();
+  sel.getRangeAt(0).insertNode(fragment);
+  sel.collapseToEnd();
+  saveSelection();
+}
+
+function compressImage(file, callback) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.src = e.target.result;
+    img.onload = function() {
+      const canvas = document.createElement('canvas');
+      let width = img.width;
+      let height = img.height;
+      const MAX_SIDE = 1600;
+      if (width > MAX_SIDE || height > MAX_SIDE) {
+        if (width > height) {
+          height = Math.round((height * MAX_SIDE) / width);
+          width = MAX_SIDE;
+        } else {
+          width = Math.round((width * MAX_SIDE) / height);
+          height = MAX_SIDE;
+        }
+      }
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+
+      let quality = 0.8;
+      let dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length * 0.75 > 1024 * 1024 && quality > 0.1) {
+        quality -= 0.1;
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+      }
+      callback(dataUrl);
+    };
+  };
+  reader.readAsDataURL(file);
+}
+
+function updateCoverPreview(url) {
+  currentCoverData = url.trim();
+  const img = document.getElementById('previewImg');
+  const txt = document.getElementById('previewText');
+  if (currentCoverData) {
+    img.src = currentCoverData;
+    img.style.display = 'block';
+    txt.style.display = 'none';
+  } else {
+    img.style.display = 'none';
+    txt.style.display = 'block';
+  }
+}
+
+function handleLocalCover(input) {
+  const file = input.files[0];
+  if (!file) return;
+  compressImage(file, function(compressedDataUrl) {
+    currentCoverData = compressedDataUrl;
+    document.getElementById('coverUrl').value = '已自动压缩: ' + file.name;
+    const img = document.getElementById('previewImg');
+    img.src = currentCoverData;
+    img.style.display = 'block';
+    document.getElementById('previewText').style.display = 'none';
+  });
+}
+
+function formatText(tag) {
+  editorEl.focus();
+  document.execCommand('formatBlock', false, tag);
+}
+
+function insertHtmlAtCursor(html) {
+  editorEl.focus();
+  const sel = window.getSelection();
+  if (savedRange) {
+    sel.removeAllRanges();
+    sel.addRange(savedRange);
+  }
+  let range;
+  if (sel.rangeCount > 0 && editorEl.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    range = sel.getRangeAt(0);
+  } else {
+    range = document.createRange();
+    range.selectNodeContents(editorEl);
+    range.collapse(false);
+  }
+  range.deleteContents();
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  const frag = document.createDocumentFragment();
+  let node, lastNode;
+  while ((node = el.firstChild)) {
+    lastNode = frag.appendChild(node);
+  }
+  range.insertNode(frag);
+  if (lastNode) {
+    range = range.cloneRange();
+    range.setStartAfter(lastNode);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    savedRange = range.cloneRange();
+  }
+}
+
+function openImgModal() {
+  saveSelection();
+  document.getElementById('modalImgUrl').value = '';
+  document.getElementById('imgModal').style.display = 'flex';
+  document.getElementById('modalImgUrl').focus();
+}
+
+function openDlModal() {
+  saveSelection();
+  document.getElementById('modalDlUrl').value = '';
+  document.getElementById('dlModal').style.display = 'flex';
+  document.getElementById('modalDlUrl').focus();
+}
+
+function closeModals() {
+  document.getElementById('imgModal').style.display = 'none';
+  document.getElementById('dlModal').style.display = 'none';
+}
+
+function confirmInsertImg() {
+  const url = document.getElementById('modalImgUrl').value.trim();
+  closeModals();
+  if (url) {
+    insertHtmlAtCursor(`<img src="${url}" alt="文章插图"><p><br></p>`);
+  }
+}
+
+function insertLocalImage(input) {
+  const file = input.files[0];
+  if (!file) return;
+  compressImage(file, function(compressedDataUrl) {
+    insertHtmlAtCursor(`<img src="${compressedDataUrl}" alt="${file.name}"><p><br></p>`);
+  });
+  input.value = '';
+}
+
+function confirmInsertDl() {
+  const url = document.getElementById('modalDlUrl').value.trim();
+  if (!url) {
+    alert('请填写下载地址！');
+    return;
+  }
+  closeModals();
+  const btnHtml = `&nbsp;<a href="${url}" target="_blank" contenteditable="false" style="display:inline-block;background:#2563eb;color:#fff;padding:6px 16px;border-radius:5px;font-size:14px;font-weight:600;text-decoration:none;vertical-align:middle;margin:2px 4px;">立即下载</a>&nbsp;`;
+  insertHtmlAtCursor(btnHtml);
+}
+
+function saveArticle() {
+  const title = document.getElementById('title').value.trim();
+  const videoUrl = document.getElementById('videoUrl').value.trim();
+  const contentHtml = editorEl.innerHTML.trim();
+  const editingId = document.getElementById('editingId').value;
+
+  if (!title) {
+    alert('请填写文章标题！');
+    return;
+  }
+
+  let articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+
+  if (editingId) {
+    articles = articles.map(item => {
+      if (item.id == editingId) {
+        return {
+          ...item,
+          title,
+          coverUrl: currentCoverData || item.coverUrl,
+          videoUrl,
+          content: contentHtml || '<p>暂无正文内容</p>'
+        };
+      }
+      return item;
+    });
+    alert('修改保存成功！');
+  } else {
+    const newArticle = {
+      id: Date.now(),
+      title,
+      coverUrl: currentCoverData,
+      videoUrl,
+      content: contentHtml || '<p>暂无正文内容</p>',
+      date: new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+    };
+    articles.unshift(newArticle);
+    alert('发布成功！');
+  }
+
+  try {
+    localStorage.setItem('my_blog_articles', JSON.stringify(articles));
+    cancelEdit();
+    renderManageList();
+  } catch (e) {
+    alert('存储空间不足，请尝试减少正文中的图片数量！');
+  }
+}
+
+function renderManageList() {
+  const container = document.getElementById('articleManageList');
+  const articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+
+  if (articles.length === 0) {
+    container.innerHTML = `<div class="empty-tip">暂无已发布的文章</div>`;
+    return;
+  }
+
+  let html = `
+    <table class="article-list-table">
+      <thead>
+        <tr>
+          <th>文章标题</th>
+          <th style="width:140px">发布时间</th>
+          <th style="width:140px">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+  `;
+
+  articles.forEach(item => {
+    html += `
+      <tr>
+        <td style="font-weight:500;color:#1e293b">${item.title}</td>
+        <td style="color:#64748b">${item.date}</td>
+        <td>
+          <div class="article-actions">
+            <button class="action-btn btn-edit" onclick="startEdit(${item.id})">编辑</button>
+            <button class="action-btn btn-del" onclick="deleteArticle(${item.id})">删除</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  });
+
+  html += `</tbody></table>`;
+  container.innerHTML = html;
+}
+
+function startEdit(id) {
+  const articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+  const item = articles.find(a => a.id === id);
+  if (!item) return;
+
+  document.getElementById('editingId').value = item.id;
+  document.getElementById('title').value = item.title;
+  document.getElementById('videoUrl').value = item.videoUrl || '';
+  editorEl.innerHTML = item.content;
+  
+  if (item.coverUrl) {
+    currentCoverData = item.coverUrl;
+    document.getElementById('coverUrl').value = item.coverUrl.startsWith('data:') ? '已加载本地压缩封面图' : item.coverUrl;
+    const img = document.getElementById('previewImg');
+    img.src = item.coverUrl;
+    img.style.display = 'block';
+    document.getElementById('previewText').style.display = 'none';
+  }
+
+  document.getElementById('formTitleText').innerText = '修改文章';
+  document.getElementById('editStatusTip').style.display = 'inline-block';
+  document.getElementById('submitBtn').innerText = '保存修改';
+  document.getElementById('cancelEditBtn').style.display = 'block';
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelEdit() {
+  document.getElementById('editingId').value = '';
+  document.getElementById('title').value = '';
+  document.getElementById('videoUrl').value = '';
+  document.getElementById('coverUrl').value = '';
+  editorEl.innerHTML = '';
+  document.getElementById('previewImg').style.display = 'none';
+  document.getElementById('previewText').style.display = 'block';
+  currentCoverData = '';
+
+  document.getElementById('formTitleText').innerText = '发布新文章';
+  document.getElementById('editStatusTip').style.display = 'none';
+  document.getElementById('submitBtn').innerText = '立即发布文章';
+  document.getElementById('cancelEditBtn').style.display = 'none';
+}
+
+function deleteArticle(id) {
+  if (confirm('确定要删除这篇文章吗？')) {
+    let articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+    articles = articles.filter(a => a.id !== id);
+    localStorage.setItem('my_blog_articles', JSON.stringify(articles));
+    renderManageList();
+    if (document.getElementById('editingId').value == id) {
+      cancelEdit();
+    }
+  }
+}
+
+function clearAll() {
+  if (confirm('确定清空所有文章吗？')) {
+    localStorage.removeItem('my_blog_articles');
+    cancelEdit();
+    renderManageList();
+    alert('已清空');
+  }
+}
+
+renderManageList();
+</script>
+</body>
+</html>

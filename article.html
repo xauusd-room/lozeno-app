@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文章详情 - 量化精灵</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background-color:#f6f7f9;color:#333;line-height:1.8}
+header{background:#fff;height:76px;border-bottom:1px solid #eef0f4;position:sticky;top:0;z-index:100}
+.nav-container{max-width:1000px;margin:0 auto;height:100%;display:flex;align-items:center;justify-content:space-between;padding:0 24px}
+.back-btn{font-size:15px;color:#2563eb;font-weight:500;text-decoration:none}
+.back-btn:hover{text-decoration:underline}
+
+.article-container{max-width:1000px;margin:32px auto;background:#fff;padding:48px;border-radius:12px;border:1px solid #edf0f5}
+h1{font-size:28px;margin-bottom:14px;color:#111;line-height:1.4}
+.meta{font-size:13px;color:#9ca3af;margin-bottom:28px;padding-bottom:16px;border-bottom:1px solid #f1f5f9}
+
+/* 视频播放框 */
+.video-wrapper{position:relative;width:100%;padding-top:56.25%;background:#0f172a;border-radius:10px;overflow:hidden;margin-bottom:32px;display:none}
+.video-poster{position:absolute;inset:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;background-size:cover;background-position:center}
+.video-poster::before{content:"";position:absolute;inset:0;background:rgba(15,23,42,.55);transition:background .25s}
+.video-poster:hover::before{background:rgba(15,23,42,.38)}
+.play-trigger{position:relative;z-index:2;width:72px;height:72px;border-radius:50%;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 8px 25px rgba(37,99,235,.5);transition:transform .2s}
+.video-poster:hover .play-trigger{transform:scale(1.08)}
+.play-tip{position:relative;z-index:2;color:#fff;font-size:14px;margin-top:12px;font-weight:500}
+.video-player-frame{position:absolute;inset:0;width:100%;height:100%;border:none}
+
+/* 全局统一的正文排版规范（已移除小标题左侧蓝条） */
+.content{font-size:16px;color:#334155;word-break:break-word;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+.content p{margin-bottom:18px;line-height:1.85}
+.content h3{font-size:20px;color:#0f172a;margin:28px 0 14px;font-weight:600}
+.content img{max-width:100%;border-radius:8px;margin:20px auto;display:block;box-shadow:0 4px 12px rgba(0,0,0,.04)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav-container">
+    <a href="index.html" class="back-btn">← 返回博客首页</a>
+    <span style="font-weight:600;font-size:18px;color:#222">量化精灵</span>
+  </div>
+</header>
+
+<main class="article-container">
+  <h1 id="artTitle">加载中...</h1>
+  <div class="meta" id="artDate">发布时间：--</div>
+
+  <div class="video-wrapper" id="videoBox">
+    <div class="video-poster" id="videoPoster" onclick="startPlayVideo()">
+      <div class="play-trigger">▶</div>
+      <div class="play-tip">点击播放配套视频教程</div>
+    </div>
+  </div>
+
+  <div class="content" id="artContent"></div>
+</main>
+
+<script>
+const urlParams = new URLSearchParams(window.location.search);
+const artId = Number(urlParams.get('id'));
+const allArticles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+const article = allArticles.find(a => a.id === artId);
+
+if (article) {
+  document.title = article.title + ' - 零度博客';
+  document.getElementById('artTitle').innerText = article.title;
+  document.getElementById('artDate').innerText = '发布时间：' + article.date;
+  document.getElementById('artContent').innerHTML = article.content;
+
+  if (article.videoUrl) {
+    const vBox = document.getElementById('videoBox');
+    const vPoster = document.getElementById('videoPoster');
+    vBox.style.display = 'block';
+    if (article.coverUrl) {
+      vPoster.style.backgroundImage = `url('${article.coverUrl}')`;
+    }
+  }
+} else {
+  document.getElementById('artTitle').innerText = '未找到该文章';
+}
+
+function startPlayVideo() {
+  if (!article || !article.videoUrl) return;
+  const url = article.videoUrl.trim();
+  const vBox = document.getElementById('videoBox');
+
+  const bvMatch = url.match(/(BV[a-zA-Z0-9]+)/);
+  if (bvMatch) {
+    vBox.innerHTML = `<iframe class="video-player-frame" src="https://player.bilibili.com/player.html?bvid=${bvMatch[1]}&autoplay=1" allowfullscreen="true"></iframe>`;
+    return;
+  }
+  const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/);
+  if (ytMatch) {
+    vBox.innerHTML = `<iframe class="video-player-frame" src="https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+    return;
+  }
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
+    vBox.innerHTML = `<video class="video-player-frame" src="${url}" controls autoplay></video>`;
+    return;
+  }
+  vBox.innerHTML = `<iframe class="video-player-frame" src="${url}" allowfullscreen></iframe>`;
+}
+</script>
+</body>
+</html>
