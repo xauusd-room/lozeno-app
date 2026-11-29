@@ -17,8 +17,13 @@ h2{margin-bottom:20px;font-size:20px;color:#111;display:flex;justify-content:spa
 .input-group{margin-bottom:18px}
 label{display:block;margin-bottom:6px;font-size:14px;font-weight:600}
 label span{font-weight:400;color:#888;font-size:12px;margin-left:6px}
-input[type="text"],input[type="url"]{width:100%;padding:10px 14px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;outline:none;transition:border-color .2s}
+input[type="text"],input[type="url"],input[type="password"]{width:100%;padding:10px 14px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;outline:none;transition:border-color .2s}
 input:focus{border-color:#2563eb}
+.auth-bar{display:flex;gap:10px;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;padding:12px 14px;border-radius:8px;margin-bottom:20px}
+.auth-bar label{margin:0;white-space:nowrap;font-size:14px}
+.auth-bar input{flex:1;padding:8px 12px;font-size:14px;background:#fff}
+.auth-clear-btn{background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;padding:8px 12px;border-radius:6px;font-size:13px;cursor:pointer;white-space:nowrap}
+.auth-clear-btn:hover{background:#e2e8f0}
 .cover-upload-row{display:flex;gap:10px;align-items:center}
 .file-btn{background:#f3f4f6;border:1px solid #d1d5db;padding:10px 14px;border-radius:6px;font-size:14px;cursor:pointer;white-space:nowrap}
 .file-btn:hover{background:#e5e7eb}
@@ -40,6 +45,7 @@ input:focus{border-color:#2563eb}
 .btn-row{display:flex;gap:12px;margin-top:18px}
 button.submit-btn{background:#2563eb;color:#fff;border:none;padding:14px 20px;border-radius:6px;cursor:pointer;font-size:15px;flex:1;font-weight:600}
 button.submit-btn:hover{background:#1d4ed8}
+button.submit-btn:disabled{background:#93c5fd;cursor:not-allowed}
 button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px 20px;border-radius:6px;cursor:pointer;font-size:15px;font-weight:600;display:none}
 
 .manage-box{background:#fff;padding:32px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.05)}
@@ -73,6 +79,12 @@ button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px
         <span id="formTitleText">发布新文章</span>
         <span id="editStatusTip" class="edit-status-tip" style="display:none">正在修改</span>
       </h2>
+
+      <div class="auth-bar">
+        <label for="adminPassword">管理密码<span>（写入云端时验证，缓存在当前会话）</span></label>
+        <input type="password" id="adminPassword" placeholder="请输入后台管理密码..." oninput="syncPasswordCache(this.value)">
+        <button type="button" class="auth-clear-btn" onclick="clearPasswordCache()">清除缓存</button>
+      </div>
 
       <input type="hidden" id="editingId" value="">
 
@@ -166,8 +178,123 @@ button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px
 </div>
 
 <script>
+const PASSWORD_STORAGE_KEY = 'quant_admin_password';
 let currentCoverData = '';
 let savedRange = null;
+let articlesCache = [];
+let isSaving = false;
+
+function initPasswordInput() {
+  const cachedPwd = sessionStorage.getItem(PASSWORD_STORAGE_KEY) || '';
+  const input = document.getElementById('adminPassword');
+  if (input && cachedPwd) {
+    input.value = cachedPwd;
+  }
+}
+
+function syncPasswordCache(val) {
+  if (val) {
+    sessionStorage.setItem(PASSWORD_STORAGE_KEY, val);
+  } else {
+    sessionStorage.removeItem(PASSWORD_STORAGE_KEY);
+  }
+}
+
+function clearPasswordCache() {
+  sessionStorage.removeItem(PASSWORD_STORAGE_KEY);
+  document.getElementById('adminPassword').value = '';
+}
+
+function getAdminPassword() {
+  const input = document.getElementById('adminPassword');
+  let pwd = (input ? input.value : '').trim();
+  if (!pwd) {
+    pwd = (sessionStorage.getItem(PASSWORD_STORAGE_KEY) || '').trim();
+  }
+  if (!pwd) {
+    const entered = window.prompt('请输入后台管理密码：');
+    if (entered === null) return null;
+    pwd = entered.trim();
+    if (!pwd) {
+      alert('管理密码不能为空！');
+      return null;
+    }
+    if (input) input.value = pwd;
+    sessionStorage.setItem(PASSWORD_STORAGE_KEY, pwd);
+  }
+  return pwd;
+}
+
+async function fetchPostsFromCloud() {
+  const container = document.getElementById('articleManageList');
+  try {
+    const res = await fetch('/api/posts', {
+      method: 'GET',
+      cache: 'no-store'
+    });
+    if (!res.ok) {
+      throw new Error('获取文章列表失败（HTTP ' + res.status + '）');
+    }
+    const data = await res.json();
+    articlesCache = Array.isArray(data) ? data : (Array.isArray(data.posts) ? data.posts : []);
+    renderManageList();
+  } catch (err) {
+    console.error(err);
+    container.innerHTML = `<div class="empty-tip">加载文章失败：${err.message || '网络异常'}</div>`;
+  }
+}
+
+async function syncPostsToCloud(updatedPosts, successMessage = '保存成功！') {
+  const password = getAdminPassword();
+  if (!password) return false;
+
+  const submitBtn = document.getElementById('submitBtn');
+  isSaving = true;
+  if (submitBtn) submitBtn.disabled = true;
+
+  try {
+    const res = await fetch('/api/posts', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        password,
+        action: 'sync',
+        posts: updatedPosts
+      })
+    });
+
+    let result = {};
+    try {
+      result = await res.json();
+    } catch (_) {
+      result = {};
+    }
+
+    if (res.status === 401 || result.error === '管理密码错误') {
+      alert('管理密码错误');
+      document.getElementById('adminPassword').focus();
+      return false;
+    }
+
+    if (!res.ok || result.success === false) {
+      alert(result.error || result.message || '同步到云端失败，请稍后重试！');
+      return false;
+    }
+
+    alert(successMessage);
+    await fetchPostsFromCloud();
+    return true;
+  } catch (err) {
+    console.error(err);
+    alert('请求云端接口失败，请检查网络连接！');
+    return false;
+  } finally {
+    isSaving = false;
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
 
 function saveSelection() {
   const sel = window.getSelection();
@@ -190,7 +317,7 @@ function handlePaste(e) {
   const text = (e.originalEvent || e).clipboardData.getData('text/plain');
   const lines = text.split(/\r\n|\r|\n/);
   const fragment = document.createDocumentFragment();
-  
+
   lines.forEach(line => {
     const p = document.createElement('p');
     p.style.textAlign = 'justify';
@@ -360,8 +487,11 @@ function confirmInsertDl() {
   insertHtmlAtCursor(btnHtml);
 }
 
-function saveArticle() {
+async function saveArticle() {
+  if (isSaving) return;
+
   const title = document.getElementById('title').value.trim();
+  const coverInputVal = document.getElementById('coverUrl').value.trim();
   const videoUrl = document.getElementById('videoUrl').value.trim();
   const contentHtml = editorEl.innerHTML.trim();
   const editingId = document.getElementById('editingId').value;
@@ -371,47 +501,53 @@ function saveArticle() {
     return;
   }
 
-  let articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+  let articles = Array.isArray(articlesCache) ? [...articlesCache] : [];
+  let nextPosts;
+  let successMsg = '发布成功！';
 
   if (editingId) {
-    articles = articles.map(item => {
-      if (item.id == editingId) {
+    const existingItem = articles.find(item => String(item.id) === String(editingId));
+    const resolvedCover = currentCoverData || (coverInputVal.startsWith('已自动压缩:') || coverInputVal.startsWith('已加载本地压缩封面图') ? (existingItem ? existingItem.coverUrl : '') : (coverInputVal || (existingItem ? existingItem.coverUrl : '')));
+    nextPosts = articles.map(item => {
+      if (String(item.id) === String(editingId)) {
         return {
           ...item,
+          id: item.id,
           title,
-          coverUrl: currentCoverData || item.coverUrl,
+          category: item.category || '',
+          coverUrl: resolvedCover,
           videoUrl,
-          content: contentHtml || '<p>暂无正文内容</p>'
+          content: contentHtml || '<p>暂无正文内容</p>',
+          date: item.date || new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
         };
       }
       return item;
     });
-    alert('修改保存成功！');
+    successMsg = '修改保存成功！';
   } else {
+    const resolvedCover = currentCoverData || (coverInputVal.startsWith('已自动压缩:') ? '' : coverInputVal);
     const newArticle = {
       id: Date.now(),
       title,
-      coverUrl: currentCoverData,
+      category: '',
+      coverUrl: resolvedCover,
       videoUrl,
       content: contentHtml || '<p>暂无正文内容</p>',
       date: new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
     };
-    articles.unshift(newArticle);
-    alert('发布成功！');
+    nextPosts = [newArticle, ...articles];
+    successMsg = '发布成功！';
   }
 
-  try {
-    localStorage.setItem('my_blog_articles', JSON.stringify(articles));
+  const synced = await syncPostsToCloud(nextPosts, successMsg);
+  if (synced) {
     cancelEdit();
-    renderManageList();
-  } catch (e) {
-    alert('存储空间不足，请尝试减少正文中的图片数量！');
   }
 }
 
 function renderManageList() {
   const container = document.getElementById('articleManageList');
-  const articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+  const articles = Array.isArray(articlesCache) ? articlesCache : [];
 
   if (articles.length === 0) {
     container.innerHTML = `<div class="empty-tip">暂无已发布的文章</div>`;
@@ -434,11 +570,11 @@ function renderManageList() {
     html += `
       <tr>
         <td style="font-weight:500;color:#1e293b">${item.title}</td>
-        <td style="color:#64748b">${item.date}</td>
+        <td style="color:#64748b">${item.date || ''}</td>
         <td>
           <div class="article-actions">
-            <button class="action-btn btn-edit" onclick="startEdit(${item.id})">编辑</button>
-            <button class="action-btn btn-del" onclick="deleteArticle(${item.id})">删除</button>
+            <button class="action-btn btn-edit" onclick="startEdit('${String(item.id).replace(/'/g, "\\'")}')">编辑</button>
+            <button class="action-btn btn-del" onclick="deleteArticle('${String(item.id).replace(/'/g, "\\'")}')">删除</button>
           </div>
         </td>
       </tr>
@@ -450,15 +586,15 @@ function renderManageList() {
 }
 
 function startEdit(id) {
-  const articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
-  const item = articles.find(a => a.id === id);
+  const articles = Array.isArray(articlesCache) ? articlesCache : [];
+  const item = articles.find(a => String(a.id) === String(id));
   if (!item) return;
 
   document.getElementById('editingId').value = item.id;
-  document.getElementById('title').value = item.title;
+  document.getElementById('title').value = item.title || '';
   document.getElementById('videoUrl').value = item.videoUrl || '';
-  editorEl.innerHTML = item.content;
-  
+  editorEl.innerHTML = item.content || '';
+
   if (item.coverUrl) {
     currentCoverData = item.coverUrl;
     document.getElementById('coverUrl').value = item.coverUrl.startsWith('data:') ? '已加载本地压缩封面图' : item.coverUrl;
@@ -466,6 +602,11 @@ function startEdit(id) {
     img.src = item.coverUrl;
     img.style.display = 'block';
     document.getElementById('previewText').style.display = 'none';
+  } else {
+    currentCoverData = '';
+    document.getElementById('coverUrl').value = '';
+    document.getElementById('previewImg').style.display = 'none';
+    document.getElementById('previewText').style.display = 'block';
   }
 
   document.getElementById('formTitleText').innerText = '修改文章';
@@ -492,28 +633,30 @@ function cancelEdit() {
   document.getElementById('cancelEditBtn').style.display = 'none';
 }
 
-function deleteArticle(id) {
+async function deleteArticle(id) {
+  if (isSaving) return;
   if (confirm('确定要删除这篇文章吗？')) {
-    let articles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
-    articles = articles.filter(a => a.id !== id);
-    localStorage.setItem('my_blog_articles', JSON.stringify(articles));
-    renderManageList();
-    if (document.getElementById('editingId').value == id) {
+    const articles = Array.isArray(articlesCache) ? articlesCache : [];
+    const nextPosts = articles.filter(a => String(a.id) !== String(id));
+    const synced = await syncPostsToCloud(nextPosts, '删除成功并已同步到云端！');
+    if (synced && String(document.getElementById('editingId').value) === String(id)) {
       cancelEdit();
     }
   }
 }
 
-function clearAll() {
+async function clearAll() {
+  if (isSaving) return;
   if (confirm('确定清空所有文章吗？')) {
-    localStorage.removeItem('my_blog_articles');
-    cancelEdit();
-    renderManageList();
-    alert('已清空');
+    const synced = await syncPostsToCloud([], '已清空所有文章并同步到云端！');
+    if (synced) {
+      cancelEdit();
+    }
   }
 }
 
-renderManageList();
+initPasswordInput();
+fetchPostsFromCloud();
 </script>
 </body>
 </html>
