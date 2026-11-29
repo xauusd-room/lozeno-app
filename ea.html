@@ -86,9 +86,9 @@ header{background:#fff;height:84px;border-bottom:1px solid #eef0f4;position:stic
 </div>
 
 <script>
-let allArticles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+let allArticles = [];
 // 默认展示全部，也可以通过标题包含EA关键字筛选
-let filteredArticles = [...allArticles];
+let filteredArticles = [];
 
 function renderPage() {
   const grid = document.getElementById('articleGrid');
@@ -112,11 +112,28 @@ function renderPage() {
 
 function handleSearch() {
   const kw = document.getElementById('searchInput').value.trim().toLowerCase();
-  filteredArticles = allArticles.filter(a => a.title.toLowerCase().includes(kw));
+  filteredArticles = allArticles.filter(a => String(a.title || '').toLowerCase().includes(kw));
   renderPage();
 }
 
-renderPage();
+async function loadArticles() {
+  const grid = document.getElementById('articleGrid');
+  grid.innerHTML = `<div class="empty-placeholder"><div>正在加载...</div></div>`;
+  try {
+    const res = await fetch('/api/posts');
+    if (!res.ok) {
+      throw new Error('HTTP ' + res.status);
+    }
+    const data = await res.json();
+    allArticles = Array.isArray(data) ? data : [];
+    filteredArticles = [...allArticles];
+    renderPage();
+  } catch (err) {
+    grid.innerHTML = `<div class="empty-placeholder"><div>加载失败，请刷新重试</div></div>`;
+  }
+}
+
+loadArticles();
 </script>
 </body>
 </html>
