@@ -87,10 +87,10 @@ header{background:#fff;height:84px;border-bottom:1px solid #eef0f4;position:stic
 </div>
 
 <script>
-let allArticles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
+let allArticles = [];
 // 只筛选出带有视频链接的文章
-let videoArticles = allArticles.filter(a => a.videoUrl && a.videoUrl.trim() !== '');
-let filteredArticles = [...videoArticles];
+let videoArticles = [];
+let filteredArticles = [];
 
 function renderPage() {
   const grid = document.getElementById('articleGrid');
@@ -122,11 +122,29 @@ function renderPage() {
 
 function handleSearch() {
   const kw = document.getElementById('searchInput').value.trim().toLowerCase();
-  filteredArticles = videoArticles.filter(a => a.title.toLowerCase().includes(kw));
+  filteredArticles = videoArticles.filter(a => String(a.title || '').toLowerCase().includes(kw));
   renderPage();
 }
 
-renderPage();
+async function loadVideoArticles() {
+  const grid = document.getElementById('articleGrid');
+  grid.innerHTML = `<div class="empty-placeholder"><div>正在加载...</div></div>`;
+  try {
+    const res = await fetch('/api/posts');
+    if (!res.ok) {
+      throw new Error('HTTP ' + res.status);
+    }
+    const data = await res.json();
+    allArticles = Array.isArray(data) ? data : [];
+    videoArticles = allArticles.filter(a => a && a.videoUrl && String(a.videoUrl).trim() !== '');
+    filteredArticles = [...videoArticles];
+    renderPage();
+  } catch (err) {
+    grid.innerHTML = `<div class="empty-placeholder"><div>加载失败，请刷新重试</div></div>`;
+  }
+}
+
+loadVideoArticles();
 </script>
 </body>
 </html>
