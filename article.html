@@ -58,26 +58,47 @@ h1{font-size:28px;margin-bottom:14px;color:#111;line-height:1.4}
 
 <script>
 const urlParams = new URLSearchParams(window.location.search);
-const artId = Number(urlParams.get('id'));
-const allArticles = JSON.parse(localStorage.getItem('my_blog_articles') || '[]');
-const article = allArticles.find(a => a.id === artId);
+const artId = urlParams.get('id');
+let article = null;
 
-if (article) {
-  document.title = article.title + ' - 零度博客';
-  document.getElementById('artTitle').innerText = article.title;
-  document.getElementById('artDate').innerText = '发布时间：' + article.date;
-  document.getElementById('artContent').innerHTML = article.content;
+function renderArticleDetail(item) {
+  if (item) {
+    document.title = item.title + ' - 零度博客';
+    document.getElementById('artTitle').innerText = item.title;
+    document.getElementById('artDate').innerText = '发布时间：' + item.date;
+    document.getElementById('artContent').innerHTML = item.content;
 
-  if (article.videoUrl) {
-    const vBox = document.getElementById('videoBox');
-    const vPoster = document.getElementById('videoPoster');
-    vBox.style.display = 'block';
-    if (article.coverUrl) {
-      vPoster.style.backgroundImage = `url('${article.coverUrl}')`;
+    if (item.videoUrl) {
+      const vBox = document.getElementById('videoBox');
+      const vPoster = document.getElementById('videoPoster');
+      vBox.style.display = 'block';
+      if (item.coverUrl) {
+        vPoster.style.backgroundImage = `url('${item.coverUrl}')`;
+      }
     }
+  } else {
+    document.getElementById('artTitle').innerText = '未找到该文章';
   }
-} else {
-  document.getElementById('artTitle').innerText = '未找到该文章';
+}
+
+async function loadArticle() {
+  document.getElementById('artTitle').innerText = '正在加载...';
+  try {
+    const res = await fetch('/api/posts');
+    if (!res.ok) {
+      throw new Error('HTTP ' + res.status);
+    }
+    const allArticles = await res.json();
+    article = Array.isArray(allArticles)
+      ? allArticles.find(a => String(a.id) === String(artId))
+      : null;
+    renderArticleDetail(article);
+  } catch (err) {
+    document.getElementById('artTitle').innerText = '加载失败，请刷新重试';
+    document.getElementById('artDate').innerText = '发布时间：--';
+    document.getElementById('artContent').innerHTML = '';
+    document.getElementById('videoBox').style.display = 'none';
+  }
 }
 
 function startPlayVideo() {
@@ -101,6 +122,8 @@ function startPlayVideo() {
   }
   vBox.innerHTML = `<iframe class="video-player-frame" src="${url}" allowfullscreen></iframe>`;
 }
+
+loadArticle();
 </script>
 </body>
 </html>
