@@ -6,9 +6,24 @@
 <style>
 *{box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f9;padding:24px;color:#333}
-.page-layout{max-width:1000px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
 
-/* 单栏工作区（已移除右侧预览） */
+/* 登录锁屏界面 */
+.login-gate{position:fixed;inset:0;background:#f6f7f9;display:flex;align-items:center;justify-content:center;z-index:2000;padding:20px}
+.login-card{background:#fff;width:100%;max-width:400px;padding:36px 32px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.07);border:1px solid #edf0f5}
+.login-card h2{margin:0 0 8px;font-size:22px;color:#111;display:block}
+.login-sub{font-size:13px;color:#64748b;margin-bottom:24px}
+.login-input{width:100%;padding:12px 14px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;outline:none;margin-bottom:14px;transition:border-color .2s}
+.login-input:focus{border-color:#2563eb}
+.login-btn{width:100%;background:#2563eb;color:#fff;border:none;padding:12px;border-radius:6px;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s}
+.login-btn:hover{background:#1d4ed8}
+.login-btn:disabled{background:#93c5fd;cursor:not-allowed}
+.login-err{color:#ef4444;font-size:13px;margin-top:10px;min-height:18px}
+.login-back{display:inline-block;margin-top:16px;font-size:13px;color:#64748b;text-decoration:none}
+.login-back:hover{color:#2563eb}
+
+/* 后台主容器：未登录前默认隐藏 */
+.page-layout{max-width:1000px;margin:0 auto;display:none;flex-direction:column;gap:24px}
+
 .workspace{display:block}
 
 .form-box{background:#fff;padding:32px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.05)}
@@ -19,11 +34,9 @@ label{display:block;margin-bottom:6px;font-size:14px;font-weight:600}
 label span{font-weight:400;color:#888;font-size:12px;margin-left:6px}
 input[type="text"],input[type="url"],input[type="password"]{width:100%;padding:10px 14px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;outline:none;transition:border-color .2s}
 input:focus{border-color:#2563eb}
-.auth-bar{display:flex;gap:10px;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;padding:12px 14px;border-radius:8px;margin-bottom:20px}
-.auth-bar label{margin:0;white-space:nowrap;font-size:14px}
-.auth-bar input{flex:1;padding:8px 12px;font-size:14px;background:#fff}
-.auth-clear-btn{background:#f1f5f9;border:1px solid #cbd5e1;color:#475569;padding:8px 12px;border-radius:6px;font-size:13px;cursor:pointer;white-space:nowrap}
-.auth-clear-btn:hover{background:#e2e8f0}
+.auth-bar{display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;padding:10px 14px;border-radius:8px;margin-bottom:20px;font-size:13px;color:#475569}
+.auth-clear-btn{background:#fff;border:1px solid #cbd5e1;color:#475569;padding:6px 12px;border-radius:6px;font-size:13px;cursor:pointer;white-space:nowrap}
+.auth-clear-btn:hover{background:#fee2e2;border-color:#fca5a5;color:#dc2626}
 .cover-upload-row{display:flex;gap:10px;align-items:center}
 .file-btn{background:#f3f4f6;border:1px solid #d1d5db;padding:10px 14px;border-radius:6px;font-size:14px;cursor:pointer;white-space:nowrap}
 .file-btn:hover{background:#e5e7eb}
@@ -34,7 +47,6 @@ input:focus{border-color:#2563eb}
 .tool-btn{background:#fff;border:1px solid #cbd5e1;padding:6px 12px;border-radius:4px;font-size:13px;cursor:pointer;color:#334155;font-weight:500;display:inline-flex;align-items:center}
 .tool-btn:hover{border-color:#2563eb;color:#2563eb;background:#eff6ff}
 
-/* 正文字号已放大（17px）并默认两端对齐 */
 .rich-editor{min-height:360px;max-height:560px;overflow-y:auto;padding:20px;border:1px solid #d1d5db;border-radius:0 0 6px 6px;font-size:17px;color:#334155;line-height:1.85;outline:none;background:#fff;text-align:justify;text-justify:inter-ideograph}
 .rich-editor:focus{border-color:#2563eb}
 .rich-editor:empty:before{content:attr(placeholder);color:#9ca3af;pointer-events:none}
@@ -73,9 +85,21 @@ button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px
 </head>
 <body>
 
-<div class="page-layout">
+<!-- 登录验证遮罩 -->
+<div class="login-gate" id="loginGate">
+  <div class="login-card">
+    <h2>量化精灵后台管理</h2>
+    <div class="login-sub">请输入管理密码验证身份后继续操作</div>
+    <input type="password" id="loginPwdInput" class="login-input" placeholder="请输入管理密码..." onkeydown="if(event.key==='Enter') handleAdminLogin()">
+    <button type="button" id="loginBtn" class="login-btn" onclick="handleAdminLogin()">验证并进入后台</button>
+    <div class="login-err" id="loginErr"></div>
+    <a href="index.html" class="login-back">← 返回博客首页</a>
+  </div>
+</div>
+
+<!-- 后台主工作区（验证通过后才展示） -->
+<div class="page-layout" id="adminMain">
   <div class="workspace">
-    <!-- 编辑表单区（已扩宽并单栏展示） -->
     <div class="form-box">
       <h2>
         <span id="formTitleText">发布新文章</span>
@@ -83,9 +107,8 @@ button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px
       </h2>
 
       <div class="auth-bar">
-        <label for="adminPassword">管理密码<span>（写入云端时验证，缓存在当前会话）</span></label>
-        <input type="password" id="adminPassword" placeholder="请输入后台管理密码..." oninput="syncPasswordCache(this.value)">
-        <button type="button" class="auth-clear-btn" onclick="clearPasswordCache()">清除缓存</button>
+        <span>已通过管理员身份验证（当前浏览器会话有效）</span>
+        <button type="button" class="auth-clear-btn" onclick="logoutAdmin()">锁定 / 退出登录</button>
       </div>
 
       <input type="hidden" id="editingId" value="">
@@ -191,43 +214,87 @@ function generateRandomViews() {
   return Math.floor(Math.random() * (83135 - 26533 + 1)) + 26533;
 }
 
-function initPasswordInput() {
-  const cachedPwd = sessionStorage.getItem(PASSWORD_STORAGE_KEY) || '';
-  const input = document.getElementById('adminPassword');
-  if (input && cachedPwd) {
-    input.value = cachedPwd;
+async function verifyPasswordWithServer(pwd) {
+  const res = await fetch('/api/posts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pwd, action: 'verify' })
+  });
+  return res.ok;
+}
+
+function showAdminWorkspace() {
+  document.getElementById('loginGate').style.display = 'none';
+  document.getElementById('adminMain').style.display = 'flex';
+  fetchPostsFromCloud();
+}
+
+async function handleAdminLogin() {
+  const input = document.getElementById('loginPwdInput');
+  const errEl = document.getElementById('loginErr');
+  const btn = document.getElementById('loginBtn');
+  const pwd = input.value.trim();
+
+  if (!pwd) {
+    errEl.innerText = '请输入管理密码';
+    input.focus();
+    return;
+  }
+
+  errEl.innerText = '';
+  btn.disabled = true;
+  btn.innerText = '正在验证...';
+
+  try {
+    const ok = await verifyPasswordWithServer(pwd);
+    if (ok) {
+      sessionStorage.setItem(PASSWORD_STORAGE_KEY, pwd);
+      showAdminWorkspace();
+    } else {
+      errEl.innerText = '管理密码错误，请重新输入';
+      input.select();
+    }
+  } catch (e) {
+    errEl.innerText = '网络请求失败，请稍后重试';
+  } finally {
+    btn.disabled = false;
+    btn.innerText = '验证并进入后台';
   }
 }
 
-function syncPasswordCache(val) {
-  if (val) {
-    sessionStorage.setItem(PASSWORD_STORAGE_KEY, val);
-  } else {
-    sessionStorage.removeItem(PASSWORD_STORAGE_KEY);
-  }
-}
-
-function clearPasswordCache() {
+function logoutAdmin() {
   sessionStorage.removeItem(PASSWORD_STORAGE_KEY);
-  document.getElementById('adminPassword').value = '';
+  document.getElementById('loginPwdInput').value = '';
+  document.getElementById('loginErr').innerText = '';
+  document.getElementById('adminMain').style.display = 'none';
+  document.getElementById('loginGate').style.display = 'flex';
+  document.getElementById('loginPwdInput').focus();
+}
+
+async function initAuthGate() {
+  const cachedPwd = (sessionStorage.getItem(PASSWORD_STORAGE_KEY) || '').trim();
+  if (!cachedPwd) {
+    document.getElementById('loginPwdInput').focus();
+    return;
+  }
+  try {
+    const ok = await verifyPasswordWithServer(cachedPwd);
+    if (ok) {
+      showAdminWorkspace();
+    } else {
+      sessionStorage.removeItem(PASSWORD_STORAGE_KEY);
+      document.getElementById('loginPwdInput').focus();
+    }
+  } catch (e) {
+    document.getElementById('loginPwdInput').focus();
+  }
 }
 
 function getAdminPassword() {
-  const input = document.getElementById('adminPassword');
-  let pwd = (input ? input.value : '').trim();
+  const pwd = (sessionStorage.getItem(PASSWORD_STORAGE_KEY) || '').trim();
   if (!pwd) {
-    pwd = (sessionStorage.getItem(PASSWORD_STORAGE_KEY) || '').trim();
-  }
-  if (!pwd) {
-    const entered = window.prompt('请输入后台管理密码：');
-    if (entered === null) return null;
-    pwd = entered.trim();
-    if (!pwd) {
-      alert('管理密码不能为空！');
-      return null;
-    }
-    if (input) input.value = pwd;
-    sessionStorage.setItem(PASSWORD_STORAGE_KEY, pwd);
+    logoutAdmin();
+    return null;
   }
   return pwd;
 }
@@ -280,8 +347,8 @@ async function syncPostsToCloud(updatedPosts, successMessage = '保存成功！'
     }
 
     if (res.status === 401 || result.error === '管理密码错误') {
-      alert('管理密码错误');
-      document.getElementById('adminPassword').focus();
+      alert('管理密码已失效或错误，请重新登录');
+      logoutAdmin();
       return false;
     }
 
@@ -318,7 +385,6 @@ const editorEl = document.getElementById('editor');
 editorEl.addEventListener('keyup', () => { saveSelection(); });
 editorEl.addEventListener('mouseup', () => { saveSelection(); });
 
-// 复制粘贴过滤：自动剥离所有外部杂乱样式，转化为 17px 两端对齐默认正文
 function handlePaste(e) {
   e.preventDefault();
   const text = (e.originalEvent || e).clipboardData.getData('text/plain');
@@ -681,8 +747,7 @@ async function clearAll() {
   }
 }
 
-initPasswordInput();
-fetchPostsFromCloud();
+initAuthGate();
 </script>
 </body>
 </html>
