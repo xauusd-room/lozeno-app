@@ -24,7 +24,6 @@ export async function onRequestPost({ request, env }) {
       const ipKey = `stat_${body.action}_${body.id}_${ip}`;
       const hasRecorded = await env.POSTS_DB.get(ipKey);
 
-      // 确保旧文章也有初始基数和真实统计字段
       if (typeof existing[idx].views !== "number") {
         existing[idx].views = Math.floor(Math.random() * (83135 - 26533 + 1)) + 26533;
       }
@@ -61,7 +60,14 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
-    // 3. 管理员同步或发布新文章
+    // 3. 后台登录纯密码验证
+    if (body.action === "verify") {
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { "Content-Type": "application/json;charset=UTF-8" }
+      });
+    }
+
+    // 4. 管理员同步或发布新文章
     if (body.action === "sync" && Array.isArray(body.posts)) {
       const normalized = body.posts.map(p => ({
         ...p,
