@@ -53,6 +53,8 @@ button.cancel-edit-btn{background:#e2e8f0;color:#334155;border:none;padding:14px
 .article-list-table{width:100%;border-collapse:collapse}
 .article-list-table th,.article-list-table td{padding:14px;text-align:left;border-bottom:1px solid #f1f5f9;font-size:14px}
 .article-list-table th{color:#64748b;font-weight:600;background:#f8fafc}
+.stat-badge{display:inline-block;background:#eff6ff;color:#2563eb;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600}
+.stat-sub{color:#94a3b8;font-size:12px;margin-right:4px}
 .article-actions{display:flex;gap:8px}
 .action-btn{padding:5px 12px;border-radius:4px;font-size:13px;cursor:pointer;border:none;font-weight:500}
 .btn-edit{background:#eff6ff;color:#2563eb}
@@ -184,6 +186,10 @@ let currentCoverData = '';
 let savedRange = null;
 let articlesCache = [];
 let isSaving = false;
+
+function generateRandomViews() {
+  return Math.floor(Math.random() * (83135 - 26533 + 1)) + 26533;
+}
 
 function initPasswordInput() {
   const cachedPwd = sessionStorage.getItem(PASSWORD_STORAGE_KEY) || '';
@@ -519,6 +525,10 @@ async function saveArticle() {
           coverUrl: resolvedCover,
           videoUrl,
           content: contentHtml || '<p>暂无正文内容</p>',
+          views: typeof item.views === 'number' ? item.views : generateRandomViews(),
+          realViews: typeof item.realViews === 'number' ? item.realViews : 0,
+          downloads: typeof item.downloads === 'number' ? item.downloads : 0,
+          realDownloads: typeof item.realDownloads === 'number' ? item.realDownloads : 0,
           date: item.date || new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
         };
       }
@@ -534,6 +544,10 @@ async function saveArticle() {
       coverUrl: resolvedCover,
       videoUrl,
       content: contentHtml || '<p>暂无正文内容</p>',
+      views: generateRandomViews(),
+      realViews: 0,
+      downloads: 0,
+      realDownloads: 0,
       date: new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
     };
     nextPosts = [newArticle, ...articles];
@@ -560,17 +574,28 @@ function renderManageList() {
       <thead>
         <tr>
           <th>文章标题</th>
-          <th style="width:140px">发布时间</th>
-          <th style="width:140px">操作</th>
+          <th style="width:180px">浏览（展示 / 真实）</th>
+          <th style="width:100px">真实下载</th>
+          <th style="width:130px">发布时间</th>
+          <th style="width:130px">操作</th>
         </tr>
       </thead>
       <tbody>
   `;
 
   articles.forEach(item => {
+    const displayViews = typeof item.views === 'number' ? item.views.toLocaleString('zh-CN') : '--';
+    const realViews = typeof item.realViews === 'number' ? item.realViews : 0;
+    const realDownloads = typeof item.realDownloads === 'number' ? item.realDownloads : 0;
+
     html += `
       <tr>
         <td style="font-weight:500;color:#1e293b">${item.title}</td>
+        <td>
+          <span class="stat-sub">${displayViews} /</span>
+          <span class="stat-badge">+${realViews}</span>
+        </td>
+        <td style="color:#475569;font-weight:500">${realDownloads} 次</td>
         <td style="color:#64748b">${item.date || ''}</td>
         <td>
           <div class="article-actions">
