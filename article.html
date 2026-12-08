@@ -14,7 +14,7 @@ header{background:#fff;height:76px;border-bottom:1px solid #eef0f4;position:stic
 
 .article-container{max-width:1000px;margin:32px auto;background:#fff;padding:48px;border-radius:12px;border:1px solid #edf0f5}
 h1{font-size:28px;margin-bottom:14px;color:#111;line-height:1.4}
-.meta{font-size:13px;color:#9ca3af;margin-bottom:28px;padding-bottom:16px;border-bottom:1px solid #f1f5f9}
+.meta{font-size:13px;color:#9ca3af;margin-bottom:28px;padding-bottom:16px;border-bottom:1px solid #f1f5f9;display:flex;flex-wrap:wrap;gap:20px}
 
 /* 视频播放框 */
 .video-wrapper{position:relative;width:100%;padding-top:56.25%;background:#0f172a;border-radius:10px;overflow:hidden;margin-bottom:32px;display:none}
@@ -44,7 +44,11 @@ h1{font-size:28px;margin-bottom:14px;color:#111;line-height:1.4}
 
 <main class="article-container">
   <h1 id="artTitle">加载中...</h1>
-  <div class="meta" id="artDate">发布时间：--</div>
+  <div class="meta" id="artMeta">
+    <span id="artDate">发布时间：--</span>
+    <span id="artViews">浏览量：--</span>
+    <span id="artDownloads" style="display:none">下载次数：0</span>
+  </div>
 
   <div class="video-wrapper" id="videoBox">
     <div class="video-poster" id="videoPoster" onclick="startPlayVideo()">
@@ -61,12 +65,73 @@ const urlParams = new URLSearchParams(window.location.search);
 const artId = urlParams.get('id');
 let article = null;
 
+function getFallbackViews(item) {
+  if (typeof item.views === 'number' && item.views > 0) return item.views;
+  const str = String(item.id || item.title || '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) hash = ((hash << 5) - hash) + str.charCodeAt(i);
+  return 26533 + (Math.abs(hash) % (83135 - 26533 + 1));
+}
+
+async function reportStat(id, action) {
+  try {
+    const res = await fetch('/api/posts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ action, id })
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (typeof data.views === 'number') {
+      document.getElementById('artViews').innerText = '浏览量：' + data.views.toLocaleString('zh-CN');
+    }
+    if (typeof data.downloads === 'number') {
+      const dlEl = document.getElementById('artDownloads');
+      if (dlEl.style.display !== 'none') {
+        dlEl.innerText = '下载次数：' + data.downloads.toLocaleString('zh-CN');
+      }
+    }
+  } catch (e) {}
+}
+
+function bindDownloadTracking(id, initialDownloads) {
+  const contentEl = document.getElementById('artContent');
+  const links = contentEl.querySelectorAll('a');
+  let hasDownloadLink = false;
+
+  links.forEach(link => {
+    const href = (link.getAttribute('href') || '').toLowerCase();
+    const text = (link.innerText || '').trim();
+    const isDownload =
+      link.hasAttribute('download') ||
+      text.includes('下载') ||
+      href.includes('/downloads/') ||
+      /\.(zip|rar|7z|ex4|ex5|mq4|mq5|exe|msi)(\?.*)?$/i.test(href);
+
+    if (isDownload) {
+      hasDownloadLink = true;
+      link.addEventListener('click', () => reportStat(id, 'download'));
+    }
+  });
+
+  if (hasDownloadLink || (typeof initialDownloads === 'number' && initialDownloads > 0)) {
+    const dlEl = document.getElementById('artDownloads');
+    dlEl.style.display = 'inline';
+    dlEl.innerText = '下载次数：' + (initialDownloads || 0).toLocaleString('zh-CN');
+  }
+}
+
 function renderArticleDetail(item) {
   if (item) {
-    document.title = item.title + ' - 零度博客';
+    document.title = item.title + ' - 量化精灵';
     document.getElementById('artTitle').innerText = item.title;
     document.getElementById('artDate').innerText = '发布时间：' + item.date;
+    document.getElementById('artViews').innerText = '浏览量：' + getFallbackViews(item).toLocaleString('zh-CN');
     document.getElementById('artContent').innerHTML = item.content;
+
+    bindDownloadTracking(item.id, item.downloads || 0);
+    reportStat(item.id, 'view');
 
     if (item.videoUrl) {
       const vBox = document.getElementById('videoBox');
@@ -96,6 +161,7 @@ async function loadArticle() {
   } catch (err) {
     document.getElementById('artTitle').innerText = '加载失败，请刷新重试';
     document.getElementById('artDate').innerText = '发布时间：--';
+    document.getElementById('artViews').innerText = '浏览量：--';
     document.getElementById('artContent').innerHTML = '';
     document.getElementById('videoBox').style.display = 'none';
   }
