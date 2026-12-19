@@ -29,7 +29,7 @@
     }
     .panel {
       width: 100%;
-      max-width: 760px;
+      max-width: 960px;
       background: #121620;
       padding: 24px;
       margin-bottom: 16px;
@@ -102,13 +102,21 @@
       text-align: center;
       max-width: 90%;
     }
-    video {
+    .stage-16x9 {
       width: 100%;
-      max-height: 66vh;
+      aspect-ratio: 16 / 9;
       background: #050608;
       margin-top: 12px;
-      object-fit: contain;
+      overflow: hidden;
+      position: relative;
     }
+    .stage-16x9 video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .stage-16x9.fill video { object-fit: cover; }
     .status {
       margin-top: 12px;
       font-size: 0.9rem;
@@ -117,6 +125,14 @@
     }
     .status.ok { color: #00ffcc; }
     .status.err { color: #f87171; }
+    .browser-tip {
+      margin-top: 10px;
+      padding: 10px 14px;
+      background: #1b2232;
+      color: #fde68a;
+      font-size: 0.85rem;
+      text-align: center;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -132,16 +148,19 @@
   </div>
 
   <div id="receiverUI" class="panel hidden">
-    <div class="status" style="margin-top:0;">手机打开同一链接并输入配对码，或直接扫码</div>
+    <div class="status" style="margin-top:0;">手机扫码直达推流页（16:9 横屏），或手动输入配对码</div>
     <div id="roomCode" class="code">------</div>
     <div class="qr-wrap">
       <div id="qrBox"></div>
       <div id="shareUrl" class="url-hint"></div>
     </div>
     <div id="receiverStatus" class="status">正在初始化配对码</div>
-    <video id="remoteVideo" autoplay playsinline controls></video>
+    <div id="remoteStage" class="stage-16x9">
+      <video id="remoteVideo" autoplay playsinline controls></video>
+    </div>
     <div class="actions">
       <button class="ghost" onclick="copyShareUrl()">复制手机链接</button>
+      <button id="fitBtn" class="ghost" onclick="toggleFit()">铺满裁切</button>
       <button id="toggleMuteBtn" class="ghost" onclick="toggleMute()">静音</button>
       <button class="ghost" onclick="toggleFullscreen()">全屏</button>
       <button id="recordBtn" class="accent" onclick="toggleRecord()" disabled>开始录制</button>
@@ -150,13 +169,18 @@
   </div>
 
   <div id="senderUI" class="panel hidden">
+    <div id="webviewTip" class="browser-tip hidden">当前在内置浏览器中，若无法调用相机请点右上角在系统浏览器打开</div>
     <div class="actions" style="margin-top:0;">
       <input id="targetCode" type="text" inputmode="numeric" maxlength="6" placeholder="配对码" />
-      <button class="accent" onclick="connectToPC()">开始推流</button>
+      <button id="connectBtn" class="accent" onclick="connectToPC()">一键开始推流</button>
     </div>
-    <div id="senderStatus" class="status">输入电脑端 6 位配对码后开始推流</div>
-    <video id="localVideo" autoplay playsinline muted></video>
+    <div id="senderStatus" class="status">已锁定推流页，点击“一键开始推流”唤起横屏相机</div>
+    <div id="localStage" class="stage-16x9">
+      <video id="localVideo" autoplay playsinline muted></video>
+    </div>
     <div class="actions">
+      <button id="ratioBtn" class="ghost" onclick="toggleRatio()">16:9 横屏</button>
+      <button class="ghost" onclick="lockLandscape()">锁定横屏</button>
       <button class="ghost" onclick="switchCamera()">切换镜头</button>
       <button class="stop" onclick="stopAndBack()">停止返回</button>
     </div>
@@ -169,15 +193,22 @@
     let remoteStream = null;
     let currentCall = null;
     let facingMode = 'environment';
+    let landscapeMode = true;
     let mediaRecorder = null;
     let recordedChunks = [];
     let currentShareUrl = '';
 
+    function isInAppBrowser() {
+      const ua = navigator.userAgent || '';
+      return /MicroMessenger|QQ\/|FBAN|FBAV|Instagram|Line\/|AlipayClient/i.test(ua);
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
-      const code = new URLSearchParams(location.search).get('code');
-      if (code) {
-        startSender();
-        document.getElementById('targetCode').value = code;
+      const params = new URLSearchParams(location.search);
+      const code = params.get('code');
+      const role = params.get('role');
+      if (code || role === 'sender') {
+        startSender(code || '');
       }
     });
 
@@ -211,13 +242,6 @@
     function renderFallbackQR(container, text) {
       const size = 25;
       const matrix = Array.from({ length: size }, () => Array(size).fill(0));
-      const drawFinder = (r0, c0) => {
-        for (let r = -1; r <= 7; r++) {
-          for (let c = -1; c <= 7; c++) {
-            const r = r0 + r, c = c0 + c;
-          }
-        }
-      };
       const placeFinder = (top, left) => {
         for (let r = 0; r < 7; r++) {
           for (let c = 0; c < 7; c++) {
@@ -235,10 +259,7 @@
       let bitIdx = 0;
       for (let r = 0; r < size; r++) {
         for (let c = 0; c < size; c++) {
-          const inFinder =
-            (r < 8 && c < 8) ||
-            (r < 8 && c >= size - 8) ||
-            (r >= size - 8 && c < 8);
+          const inFinder = (r < 8 && c < 8) || (r < 8 && c >= size - 8) || (r >= size - 8 && c < 8);
           if (inFinder) continue;
           const b = digest[(bitIdx >> 3) % digest.length];
           matrix[r][c] = ((b >> (bitIdx & 7)) & 1) ^ ((r + c) % 2 === 0 ? 0 : 1);
@@ -280,17 +301,23 @@
     function copyShareUrl() {
       if (!currentShareUrl) return;
       navigator.clipboard?.writeText(currentShareUrl).then(() => {
-        setStatus('receiverStatus', '已复制手机连接', 'ok');
+        setStatus('receiverStatus', '已复制手机直达链接', 'ok');
       }).catch(() => {
         setStatus('receiverStatus', '请手动复制上方链接', '');
       });
+    }
+
+    function toggleFit() {
+      const stage = document.getElementById('remoteStage');
+      const isFill = stage.classList.toggle('fill');
+      document.getElementById('fitBtn').textContent = isFill ? '等比适应' : '铺满裁切';
     }
 
     function startReceiver() {
       show('receiverUI');
       const code = String(Math.floor(100000 + Math.random() * 900000));
       document.getElementById('roomCode').textContent = code;
-      currentShareUrl = location.href.split('?')[0] + '?code=' + code;
+      currentShareUrl = `${location.origin}${location.pathname}?role=sender&code=${code}`;
       renderQR(currentShareUrl);
 
       if (typeof window.Peer !== 'function') {
@@ -306,7 +333,7 @@
           remoteStream = stream;
           document.getElementById('remoteVideo').srcObject = stream;
           document.getElementById('recordBtn').disabled = false;
-          setStatus('receiverStatus', '已连接，实时接收中', 'ok');
+          setStatus('receiverStatus', '已连接，16:9 实时接收中', 'ok');
         });
         call.on('close', () => {
           document.getElementById('recordBtn').disabled = true;
@@ -323,8 +350,8 @@
     }
 
     function toggleFullscreen() {
-      const video = document.getElementById('remoteVideo');
-      (video.requestFullscreen || video.webkitRequestFullscreen)?.call(video);
+      const el = document.getElementById('remoteStage');
+      (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
     }
 
     function toggleRecord() {
@@ -357,18 +384,60 @@
       }
     }
 
-    function startSender() {
+    function startSender(prefillCode = '') {
       show('senderUI');
+      document.getElementById('webviewTip').classList.toggle('hidden', !isInAppBrowser());
+      if (prefillCode) {
+        document.getElementById('targetCode').value = prefillCode;
+        setStatus('senderStatus', `已填入配对码 ${prefillCode}，点击“一键开始推流”`, 'ok');
+      }
+    }
+
+    function buildVideoConstraints() {
+      return landscapeMode
+        ? { facingMode: facingMode, width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 } }
+        : { facingMode: facingMode, width: { ideal: 1080 }, height: { ideal: 1920 }, aspectRatio: { ideal: 9 / 16 } };
     }
 
     async function getCameraStream() {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('需要 HTTPS 环境或支持摄像头的浏览器');
       }
-      return navigator.mediaDevices.getUserMedia({
-        video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: true
-      });
+      return navigator.mediaDevices.getUserMedia({ video: buildVideoConstraints(), audio: true });
+    }
+
+    async function lockLandscape() {
+      try {
+        if (screen.orientation?.lock) {
+          await screen.orientation.lock('landscape');
+          setStatus('senderStatus', '已锁定横屏方向', 'ok');
+          return;
+        }
+      } catch (_) {}
+      setStatus('senderStatus', '当前浏览器不支持自动锁屏，请横向握持手机', '');
+    }
+
+    async function applyStreamTrack() {
+      const stream = await getCameraStream();
+      localStream?.getTracks().forEach(t => t.stop());
+      localStream = stream;
+      document.getElementById('localVideo').srcObject = localStream;
+      const pc = currentCall?.peerConnection;
+      const videoTrack = localStream.getVideoTracks()[0];
+      const sender = pc?.getSenders().find(s => s.track?.kind === 'video');
+      if (sender && videoTrack) await sender.replaceTrack(videoTrack);
+    }
+
+    async function toggleRatio() {
+      landscapeMode = !landscapeMode;
+      document.getElementById('ratioBtn').textContent = landscapeMode ? '16:9 横屏' : '9:16 竖屏';
+      if (!localStream) return;
+      try {
+        await applyStreamTrack();
+        setStatus('senderStatus', landscapeMode ? '已切换 16:9 横屏推流' : '已切换 9:16 竖屏推流', 'ok');
+      } catch (err) {
+        setStatus('senderStatus', '切换比例失败: ' + err.message, 'err');
+      }
     }
 
     async function connectToPC() {
@@ -382,15 +451,16 @@
         return;
       }
       try {
-        setStatus('senderStatus', '正在请求摄像头权限');
+        setStatus('senderStatus', '正在请求 16:9 摄像头权限');
         localStream = await getCameraStream();
         document.getElementById('localVideo').srcObject = localStream;
+        lockLandscape().catch(() => {});
 
         if (peer) peer.destroy();
         peer = new Peer();
         peer.on('open', () => {
           currentCall = peer.call(PREFIX + code, localStream);
-          setStatus('senderStatus', '正在推流到电脑', 'ok');
+          setStatus('senderStatus', '正在 16:9 推流到电脑', 'ok');
         });
         peer.on('error', (err) => setStatus('senderStatus', '推流失败: ' + err.type, 'err'));
       } catch (err) {
@@ -402,13 +472,8 @@
       facingMode = facingMode === 'environment' ? 'user' : 'environment';
       if (!localStream) return;
       try {
-        localStream.getTracks().forEach(t => t.stop());
-        localStream = await getCameraStream();
-        document.getElementById('localVideo').srcObject = localStream;
-        const pc = currentCall?.peerConnection;
-        const videoTrack = localStream.getVideoTracks()[0];
-        const sender = pc?.getSenders().find(s => s.track?.kind === 'video');
-        if (sender && videoTrack) await sender.replaceTrack(videoTrack);
+        await applyStreamTrack();
+        setStatus('senderStatus', '已切换镜头', 'ok');
       } catch (err) {
         setStatus('senderStatus', '切换失败: ' + err.message, 'err');
       }
@@ -417,7 +482,7 @@
     function stopAndBack() {
       localStream?.getTracks().forEach(t => t.stop());
       peer?.destroy();
-      location.reload();
+      location.href = `${location.origin}${location.pathname}`;
     }
   </script>
 </body>
