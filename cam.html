@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>LOZENO CAST</title>
+  <title>LOZENO CAM</title>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <style>
@@ -29,7 +29,7 @@
     }
     .panel {
       width: 100%;
-      max-width: 980px;
+      max-width: 760px;
       background: #121620;
       padding: 24px;
       margin-bottom: 16px;
@@ -49,6 +49,7 @@
       padding: 11px 18px;
       font-size: 0.95rem;
       cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
     }
     button:hover { background: #2563eb; }
     button.ghost { background: #1e2636; color: #cbd5e1; }
@@ -101,20 +102,13 @@
       text-align: center;
       max-width: 90%;
     }
-    .stage-16x9 {
+    video {
       width: 100%;
-      aspect-ratio: 16 / 9;
+      max-height: 66vh;
       background: #050608;
       margin-top: 12px;
-      overflow: hidden;
-    }
-    .stage-16x9 video {
-      width: 100%;
-      height: 100%;
       object-fit: contain;
-      display: block;
     }
-    .stage-16x9.fill video { object-fit: cover; }
     .status {
       margin-top: 12px;
       font-size: 0.9rem;
@@ -127,71 +121,68 @@
   </style>
 </head>
 <body>
-  <div class="title">LOZENO CAST</div>
+  <div class="title">LOZENO CAM</div>
 
   <div id="modeSelect" class="panel">
-    <div class="status" style="margin-top:0; margin-bottom:14px;">选择投屏角色（浏览器端支持桌面/窗口共享投屏）</div>
+    <div class="status" style="margin-top:0; margin-bottom:14px;">选择设备角色</div>
     <div class="actions" style="margin-top:0;">
-      <button class="accent" onclick="startCaster()">发起投屏（共享屏幕/窗口）</button>
-      <button class="ghost" onclick="startViewer()">接收画面（观看端）</button>
+      <button class="accent" onclick="startReceiver()">电脑接收端</button>
+      <button class="ghost" onclick="startSender()">手机推流端</button>
     </div>
   </div>
 
-  <div id="casterUI" class="panel hidden">
-    <div class="actions" style="margin-top:0;">
-      <input id="targetCode" type="text" inputmode="numeric" maxlength="6" placeholder="接收端配对码" />
-      <button class="accent" onclick="startCast()">开始投屏</button>
-    </div>
-    <div id="casterStatus" class="status">输入接收端 6 位配对码后选择要共享的屏幕或窗口</div>
-    <div id="localStage" class="stage-16x9">
-      <video id="localVideo" autoplay playsinline muted></video>
-    </div>
-    <div class="actions">
-      <button class="stop" onclick="stopCast()">停止并返回</button>
-    </div>
-  </div>
-
-  <div id="viewerUI" class="panel hidden">
-    <div class="status" style="margin-top:0;">在另一台设备打开本页选“发起投屏”，输入下方配对码</div>
+  <div id="receiverUI" class="panel hidden">
+    <div class="status" style="margin-top:0;">手机打开同一链接并输入配对码，或直接扫码</div>
     <div id="roomCode" class="code">------</div>
     <div class="qr-wrap">
       <div id="qrBox"></div>
       <div id="shareUrl" class="url-hint"></div>
     </div>
-    <div id="viewerStatus" class="status">正在初始化配对码</div>
-    <div id="remoteStage" class="stage-16x9">
-      <video id="remoteVideo" autoplay playsinline controls></video>
-    </div>
+    <div id="receiverStatus" class="status">正在初始化配对码</div>
+    <video id="remoteVideo" autoplay playsinline controls></video>
     <div class="actions">
-      <button class="ghost" onclick="copyShareUrl()">复制链接</button>
-      <button id="fitBtn" class="ghost" onclick="toggleFit()">铺满裁切</button>
-      <button id="muteBtn" class="ghost" onclick="toggleMute()">静音</button>
+      <button class="ghost" onclick="copyShareUrl()">复制手机链接</button>
+      <button id="toggleMuteBtn" class="ghost" onclick="toggleMute()">静音</button>
       <button class="ghost" onclick="toggleFullscreen()">全屏</button>
-      <button id="recBtn" class="accent" onclick="toggleRecord()" disabled>开始录制</button>
+      <button id="recordBtn" class="accent" onclick="toggleRecord()" disabled>开始录制</button>
       <button class="stop" onclick="location.reload()">重置</button>
     </div>
   </div>
 
+  <div id="senderUI" class="panel hidden">
+    <div class="actions" style="margin-top:0;">
+      <input id="targetCode" type="text" inputmode="numeric" maxlength="6" placeholder="配对码" />
+      <button class="accent" onclick="connectToPC()">开始推流</button>
+    </div>
+    <div id="senderStatus" class="status">输入电脑端 6 位配对码后开始推流</div>
+    <video id="localVideo" autoplay playsinline muted></video>
+    <div class="actions">
+      <button class="ghost" onclick="switchCamera()">切换镜头</button>
+      <button class="stop" onclick="stopAndBack()">停止返回</button>
+    </div>
+  </div>
+
   <script>
-    const PREFIX = 'lozeno-cast-';
+    const PREFIX = 'lozeno-cam-';
     let peer = null;
-    let castStream = null;
+    let localStream = null;
     let remoteStream = null;
+    let currentCall = null;
+    let facingMode = 'environment';
     let mediaRecorder = null;
     let recordedChunks = [];
     let currentShareUrl = '';
 
     window.addEventListener('DOMContentLoaded', () => {
-      const params = new URLSearchParams(location.search);
-      const code = params.get('code');
-      const role = params.get('role');
-      if (role === 'cast' || code) {
-        startCaster(code || '');
+      const code = new URLSearchParams(location.search).get('code');
+      if (code) {
+        startSender();
+        document.getElementById('targetCode').value = code;
       }
     });
 
     function show(id) {
-      ['modeSelect', 'casterUI', 'viewerUI'].forEach(k => {
+      ['modeSelect', 'receiverUI', 'senderUI'].forEach(k => {
         document.getElementById(k).classList.toggle('hidden', k !== id);
       });
     }
@@ -220,6 +211,13 @@
     function renderFallbackQR(container, text) {
       const size = 25;
       const matrix = Array.from({ length: size }, () => Array(size).fill(0));
+      const drawFinder = (r0, c0) => {
+        for (let r = -1; r <= 7; r++) {
+          for (let c = -1; c <= 7; c++) {
+            const r = r0 + r, c = c0 + c;
+          }
+        }
+      };
       const placeFinder = (top, left) => {
         for (let r = 0; r < 7; r++) {
           for (let c = 0; c < 7; c++) {
@@ -232,22 +230,30 @@
       placeFinder(0, 0);
       placeFinder(0, size - 7);
       placeFinder(size - 7, 0);
+
       const digest = hashBytes(text);
       let bitIdx = 0;
       for (let r = 0; r < size; r++) {
         for (let c = 0; c < size; c++) {
-          const inFinder = (r < 8 && c < 8) || (r < 8 && c >= size - 8) || (r >= size - 8 && c < 8);
+          const inFinder =
+            (r < 8 && c < 8) ||
+            (r < 8 && c >= size - 8) ||
+            (r >= size - 8 && c < 8);
           if (inFinder) continue;
           const b = digest[(bitIdx >> 3) % digest.length];
           matrix[r][c] = ((b >> (bitIdx & 7)) & 1) ^ ((r + c) % 2 === 0 ? 0 : 1);
           bitIdx++;
         }
       }
-      const cell = 6, total = size * cell;
+
+      const cell = 6;
+      const total = size * cell;
       const canvas = document.createElement('canvas');
-      canvas.width = total; canvas.height = total;
+      canvas.width = total;
+      canvas.height = total;
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, total, total);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, total, total);
       ctx.fillStyle = '#0b0d12';
       for (let r = 0; r < size; r++) {
         for (let c = 0; c < size; c++) {
@@ -263,7 +269,10 @@
       document.getElementById('shareUrl').textContent = url;
       box.innerHTML = '';
       if (typeof window.QRCode === 'function') {
-        try { new window.QRCode(box, { text: url, width: 156, height: 156 }); return; } catch (_) {}
+        try {
+          new window.QRCode(box, { text: url, width: 156, height: 156 });
+          return;
+        } catch (_) {}
       }
       renderFallbackQR(box, url);
     }
@@ -271,103 +280,60 @@
     function copyShareUrl() {
       if (!currentShareUrl) return;
       navigator.clipboard?.writeText(currentShareUrl).then(() => {
-        setStatus('viewerStatus', '已复制链接', 'ok');
-      }).catch(() => setStatus('viewerStatus', '请手动复制上方链接', ''));
+        setStatus('receiverStatus', '已复制手机连接', 'ok');
+      }).catch(() => {
+        setStatus('receiverStatus', '请手动复制上方链接', '');
+      });
     }
 
-    function toggleFit() {
-      const isFill = document.getElementById('remoteStage').classList.toggle('fill');
-      document.getElementById('fitBtn').textContent = isFill ? '等比适应' : '铺满裁切';
-    }
-
-    function toggleMute() {
-      const v = document.getElementById('remoteVideo');
-      v.muted = !v.muted;
-      document.getElementById('muteBtn').textContent = v.muted ? '取消静音' : '静音';
-    }
-
-    function toggleFullscreen() {
-      const el = document.getElementById('remoteStage');
-      (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
-    }
-
-    function startViewer() {
-      show('viewerUI');
+    function startReceiver() {
+      show('receiverUI');
       const code = String(Math.floor(100000 + Math.random() * 900000));
       document.getElementById('roomCode').textContent = code;
-      currentShareUrl = `${location.origin}${location.pathname}?role=cast&code=${code}`;
+      currentShareUrl = location.href.split('?')[0] + '?code=' + code;
       renderQR(currentShareUrl);
 
       if (typeof window.Peer !== 'function') {
-        setStatus('viewerStatus', 'PeerJS 未加载，请检查网络', 'err');
+        setStatus('receiverStatus', 'PeerJS 未加载，请检查网络', 'err');
         return;
       }
+
       peer = new Peer(PREFIX + code);
-      peer.on('open', () => setStatus('viewerStatus', '等待投屏端连接', 'ok'));
+      peer.on('open', () => setStatus('receiverStatus', '等待手机连接', 'ok'));
       peer.on('call', (call) => {
         call.answer();
         call.on('stream', (stream) => {
           remoteStream = stream;
           document.getElementById('remoteVideo').srcObject = stream;
-          document.getElementById('recBtn').disabled = false;
-          setStatus('viewerStatus', '已连接，正在接收投屏', 'ok');
+          document.getElementById('recordBtn').disabled = false;
+          setStatus('receiverStatus', '已连接，实时接收中', 'ok');
         });
         call.on('close', () => {
-          document.getElementById('recBtn').disabled = true;
-          setStatus('viewerStatus', '投屏已断开', 'err');
+          document.getElementById('recordBtn').disabled = true;
+          setStatus('receiverStatus', '推流已断开', 'err');
         });
       });
-      peer.on('error', (err) => setStatus('viewerStatus', '连接错误: ' + err.type, 'err'));
+      peer.on('error', (err) => setStatus('receiverStatus', '连接错误: ' + err.type, 'err'));
     }
 
-    function startCaster(prefillCode = '') {
-      show('casterUI');
-      if (prefillCode) {
-        document.getElementById('targetCode').value = prefillCode;
-        setStatus('casterStatus', `已填入配对码 ${prefillCode}，点击“开始投屏”`, 'ok');
-      }
+    function toggleMute() {
+      const video = document.getElementById('remoteVideo');
+      video.muted = !video.muted;
+      document.getElementById('toggleMuteBtn').textContent = video.muted ? '取消静音' : '静音';
     }
 
-    async function startCast() {
-      const code = document.getElementById('targetCode').value.trim();
-      if (!/^\d{6}$/.test(code)) {
-        setStatus('casterStatus', '请输入 6 位数字配对码', 'err');
-        return;
-      }
-      if (!navigator.mediaDevices?.getDisplayMedia) {
-        setStatus('casterStatus', '当前设备/浏览器不支持网页屏幕共享（iOS 浏览器通常不支持）', 'err');
-        return;
-      }
-      if (typeof window.Peer !== 'function') {
-        setStatus('casterStatus', 'PeerJS 未加载，请检查网络', 'err');
-        return;
-      }
-      try {
-        castStream = await navigator.mediaDevices.getDisplayMedia({
-          video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
-          audio: true
-        });
-        document.getElementById('localVideo').srcObject = castStream;
-        castStream.getVideoTracks()[0]?.addEventListener('ended', stopCast);
-
-        if (peer) peer.destroy();
-        peer = new Peer();
-        peer.on('open', () => {
-          peer.call(PREFIX + code, castStream);
-          setStatus('casterStatus', '正在投屏中', 'ok');
-        });
-        peer.on('error', (err) => setStatus('casterStatus', '投屏失败: ' + err.type, 'err'));
-      } catch (err) {
-        setStatus('casterStatus', err.message, 'err');
-      }
+    function toggleFullscreen() {
+      const video = document.getElementById('remoteVideo');
+      (video.requestFullscreen || video.webkitRequestFullscreen)?.call(video);
     }
 
     function toggleRecord() {
-      const btn = document.getElementById('recBtn');
+      const btn = document.getElementById('recordBtn');
       if (!mediaRecorder || mediaRecorder.state === 'inactive') {
         if (!remoteStream) return;
         recordedChunks = [];
-        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+          ? 'video/webm;codecs=vp9' : 'video/webm';
         mediaRecorder = new MediaRecorder(remoteStream, { mimeType });
         mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
         mediaRecorder.onstop = () => {
@@ -375,7 +341,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `lozeno-cast-${Date.now()}.webm`;
+          a.download = `lozeno-cam-${Date.now()}.webm`;
           a.click();
           URL.revokeObjectURL(url);
         };
@@ -391,10 +357,67 @@
       }
     }
 
-    function stopCast() {
-      castStream?.getTracks().forEach(t => t.stop());
+    function startSender() {
+      show('senderUI');
+    }
+
+    async function getCameraStream() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('需要 HTTPS 环境或支持摄像头的浏览器');
+      }
+      return navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: true
+      });
+    }
+
+    async function connectToPC() {
+      const code = document.getElementById('targetCode').value.trim();
+      if (!/^\d{6}$/.test(code)) {
+        setStatus('senderStatus', '请输入 6 位数字配对码', 'err');
+        return;
+      }
+      if (typeof window.Peer !== 'function') {
+        setStatus('senderStatus', 'PeerJS 未加载，请检查网络', 'err');
+        return;
+      }
+      try {
+        setStatus('senderStatus', '正在请求摄像头权限');
+        localStream = await getCameraStream();
+        document.getElementById('localVideo').srcObject = localStream;
+
+        if (peer) peer.destroy();
+        peer = new Peer();
+        peer.on('open', () => {
+          currentCall = peer.call(PREFIX + code, localStream);
+          setStatus('senderStatus', '正在推流到电脑', 'ok');
+        });
+        peer.on('error', (err) => setStatus('senderStatus', '推流失败: ' + err.type, 'err'));
+      } catch (err) {
+        setStatus('senderStatus', err.message, 'err');
+      }
+    }
+
+    async function switchCamera() {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      if (!localStream) return;
+      try {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = await getCameraStream();
+        document.getElementById('localVideo').srcObject = localStream;
+        const pc = currentCall?.peerConnection;
+        const videoTrack = localStream.getVideoTracks()[0];
+        const sender = pc?.getSenders().find(s => s.track?.kind === 'video');
+        if (sender && videoTrack) await sender.replaceTrack(videoTrack);
+      } catch (err) {
+        setStatus('senderStatus', '切换失败: ' + err.message, 'err');
+      }
+    }
+
+    function stopAndBack() {
+      localStream?.getTracks().forEach(t => t.stop());
       peer?.destroy();
-      location.href = `${location.origin}${location.pathname}`;
+      location.reload();
     }
   </script>
 </body>
